@@ -514,7 +514,7 @@ export const GamesView: React.FC = () => {
       </div>
 
       {/* Column 2: Selected Game Details */}
-      <div className={`flex-1 overflow-y-auto h-full bg-white dark:bg-slate-900 transition-colors ${selectedGameId === null ? 'hidden lg:block' : 'block'}`}>
+      <div className={`flex-1 min-w-0 overflow-y-auto h-full bg-white dark:bg-slate-900 transition-colors ${selectedGameId === null ? 'hidden lg:block' : 'block'}`}>
         {loadingDetails ? (
           <div className="flex items-center justify-center h-full text-slate-400 font-bold text-sm animate-pulse">
             {t('games.loadingDetails')}
@@ -702,7 +702,7 @@ export const GamesView: React.FC = () => {
               </div>
 
               {/* Right hand: Individual Reviews List */}
-              <div className="xl:col-span-2 space-y-4">
+              <div className="xl:col-span-2 min-w-0 space-y-4">
                 <h3 className="text-base font-bold flex items-center space-x-1.5 pb-2 border-b border-slate-100 dark:border-slate-800">
                   <MessageSquare className="w-5 h-5 text-indigo-600" />
                   <span>{t('games.reviews')} ({details.reviews?.length || 0})</span>
@@ -747,7 +747,7 @@ export const GamesView: React.FC = () => {
                                 </div>
                               )}
                               <div className="min-w-0">
-                                <span className="text-sm font-black truncate block" title={r.title || `${r.username}'s review`}>
+                                <span className="text-sm font-black line-clamp-3 whitespace-normal break-words block" title={r.title || `${r.username}'s review`}>
                                   {r.title ? r.title : `${r.username}'s review`}
                                 </span>
                                 <span className="text-[10px] text-slate-400 font-semibold block">
@@ -761,7 +761,7 @@ export const GamesView: React.FC = () => {
                             </div>
                           </div>
                           {r.comment && (
-                            <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-10 leading-relaxed italic">{r.comment}</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-10 leading-relaxed italic whitespace-pre-wrap">{r.comment}</p>
                           )}
                           <div className="flex items-center justify-between mt-3 group/picker h-6">
                             <span className="text-[10px] text-slate-400 font-semibold">{new Date(r.created_at).toLocaleDateString()}</span>
@@ -871,11 +871,11 @@ export const GamesView: React.FC = () => {
                     };
 
                     return (
-                      <div className="flex flex-col md:flex-row space-y-4 md:space-y-0 md:space-x-4 items-start">
-                        <div className="flex-1 space-y-4 w-full">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full min-w-0 items-start">
+                        <div className="space-y-4 w-full min-w-0">
                           {leftReviews.map(renderReviewCard)}
                         </div>
-                        <div className="flex-1 space-y-4 w-full">
+                        <div className="space-y-4 w-full min-w-0">
                           {rightReviews.map(renderReviewCard)}
                         </div>
                       </div>
