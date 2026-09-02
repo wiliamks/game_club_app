@@ -4,9 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/rand"
 	"sort"
-	"time"
 
 	"gamer-club/backend/internal/models"
 	"gamer-club/backend/internal/repository"
@@ -365,19 +363,15 @@ func (s *votingService) CalculateResults(sessionID int) ([]*models.CandidateResu
 		})
 	}
 
-	// 4. Resolve tie-breakers non-deterministically (preserves transitivity by pre-assigning random values)
-	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
-	tieBreaker := make(map[int]float64)
-	for _, r := range results {
-		tieBreaker[r.GameID] = rng.Float64()
-	}
-
+	// 4. Resolve tie-breakers deterministically: sort by Points (descending), then by Name (ascending), and then by GameID (ascending).
 	sort.Slice(results, func(i, j int) bool {
 		if results[i].Points != results[j].Points {
 			return results[i].Points > results[j].Points // Points descending
 		}
-		// Tie-breaker
-		return tieBreaker[results[i].GameID] > tieBreaker[results[j].GameID]
+		if results[i].Name != results[j].Name {
+			return results[i].Name < results[j].Name // Name alphabetical ascending
+		}
+		return results[i].GameID < results[j].GameID // Stable fallback by GameID ascending
 	})
 
 	// 5. Assign Rank numbers

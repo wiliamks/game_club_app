@@ -314,7 +314,7 @@ func (r *gameRepository) ToggleReaction(reviewID, userID int, emoji string) erro
 	if exists {
 		_, err = tx.Exec("DELETE FROM review_reactions WHERE review_id = ? AND user_id = ? AND emoji = ?", reviewID, userID, emoji)
 	} else {
-		_, err = tx.Exec("INSERT INTO review_reactions (review_id, user_id, emoji) VALUES (?, ?, ?)", reviewID, userID, emoji)
+		_, err = tx.Exec("INSERT INTO review_reactions (review_id, user_id, emoji, created_at) VALUES (?, ?, ?, (strftime('%Y-%m-%d %H:%M:%f', 'now')))", reviewID, userID, emoji)
 	}
 
 	if err != nil {
@@ -334,7 +334,8 @@ FROM review_reactions rr
 JOIN reviews r ON rr.review_id = r.id
 JOIN users u ON rr.user_id = u.id
 WHERE r.game_id = ?
-GROUP BY rr.review_id, rr.emoji;`
+GROUP BY rr.review_id, rr.emoji
+ORDER BY rr.review_id ASC, MIN(rr.rowid) ASC;`
 
 	rows, err := r.db.Query(query, userID, gameID)
 	if err != nil {

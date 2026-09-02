@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"fmt"
+	"log"
 	"time"
 	"unicode/utf8"
 
@@ -87,7 +88,9 @@ func (s *gameService) GetGameDetails(gameID int, userID int) (*models.GameDetail
 
 	// Fetch reactions for this game
 	reactions, err := s.repo.GetReactionsForGame(gameID, userID)
-	if err == nil {
+	if err != nil {
+		log.Printf("Warning: failed to retrieve reactions for game %d: %v", gameID, err)
+	} else {
 		for _, r := range reviews {
 			r.Reactions = reactions[r.ID]
 		}

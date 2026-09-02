@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
 	_ "github.com/mattn/go-sqlite3"
 	"golang.org/x/crypto/bcrypt"
@@ -128,6 +129,7 @@ func createTables(db *sql.DB) error {
 			review_id INTEGER NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
 			user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
 			emoji TEXT NOT NULL,
+			created_at DATETIME NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f', 'now')),
 			PRIMARY KEY (review_id, user_id, emoji)
 		);`,
 	}
@@ -138,6 +140,14 @@ func createTables(db *sql.DB) error {
 			return fmt.Errorf("failed executing migration: %s, error: %w", q, err)
 		}
 	}
+
+	// Add created_at column to existing databases if it does not exist
+	if _, err := db.Exec("ALTER TABLE review_reactions ADD COLUMN created_at DATETIME NOT NULL DEFAULT '1970-01-01 00:00:00.000'"); err != nil {
+		if !strings.Contains(err.Error(), "duplicate column name") {
+			log.Printf("Warning: failed to add created_at column to review_reactions: %v", err)
+		}
+	}
+
 	return nil
 }
 

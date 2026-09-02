@@ -305,3 +305,80 @@ func TestVotingService(t *testing.T) {
 		t.Error("expected session to be deleted/canceled")
 	}
 }
+
+func TestVotingServiceDeterministicTieBreaker(t *testing.T) {
+	repo := newMockVotingRepository()
+	gameRepo := newMockGameRepository()
+	igdb := &mockIGDBClient{games: make(map[int]*models.Game)}
+
+	s := NewVotingService(repo, gameRepo, igdb)
+
+	igdb.games[100] = &models.Game{ID: 100, Name: "Zelda"}
+	igdb.games[200] = &models.Game{ID: 200, Name: "Apex"}
+	igdb.games[300] = &models.Game{ID: 300, Name: "Bioshock"}
+
+	// Start Session
+	_, _ = s.StartSession("Tie Session", 3)
+
+	// Nominate Games
+	_ = s.NominateGame(1, 100)
+	_ = s.NominateGame(1, 200)
+	_ = s.NominateGame(1, 300)
+
+	_ = s.TransitionPhase(0, "voting")
+
+	// Submit votes that cause a tie in points.
+	// We want all 3 games to get 2 points.
+	// Game 200 (Apex): 1st place in vote 1 (3 points) + not in vote 2 = 3 points
+	// Game 300 (Bioshock): 2nd place in vote 1 (2 points) + 3rd place in vote 2 (1 point) = 3 points
+	// Game 100 (Zelda): 3rd place in vote 1 (1 point) + 2nd place in vote 2 (2 points) = 3 points
+	// Resulting in a perfect 3-way tie (all have 3 points).
+	_ = s.SubmitVote(1, []int{200, 300, 100})
+	_ = s.SubmitVote(2, []int{300, 100}) // 300 gets 2 pts, 100 gets 1 pt. Wait, Bioshock (300) gets 2 points, Zelda (100) gets 1 point here.
+	// Let's count points:
+	// Vote 1: Apex (200) gets 3 points, Bioshock (300) gets 2 points, Zelda (100) gets 1 point
+	// Vote 2: Bioshock (300) gets 2 points, Zelda (100) gets 1 point
+	// Totals:
+	// Apex (200): 3 points
+	// Bioshock (300): 4 points
+	// Zelda (100): 2 points
+	// Not a tie. Let's make it a clean tie of 3 points each:
+	// Vote 1: [200, 300] -> Apex (2 points), Bioshock (1 point)
+	// Vote 2: [300, 100] -> Bioshock (2 points), Zelda (1 point)
+	// Vote 3: [100, 200] -> Zelda (2 points), Apex (1 point)
+	// Let's calculate:
+	// Apex (200): 2 (from vote 1) + 1 (from vote 3) = 3 points
+	// Bioshock (300): 1 (from vote 1) + 2 (from vote 2) = 3 points
+	// Zelda (100): 1 (from vote 2) + 2 (from vote 3) = 3 points
+	// All three have exactly 3 points! Excellent.
+	_ = s.SubmitVote(1, []int{200, 300})
+	_ = s.SubmitVote(2, []int{300, 100})
+	_ = s.SubmitVote(3, []int{100, 200})
+
+	_ = s.TransitionPhase(0, "closed")
+
+	results, err := s.CalculateResults(0)
+	if err != nil {
+		t.Fatalf("failed to calculate results: %v", err)
+	}
+
+	if len(results) != 3 {
+		t.Fatalf("expected 3 results, got %d", len(results))
+	}
+
+	// Points descending, then Name ascending.
+	// Names: Apex (200), Bioshock (300), Zelda (100).
+	// Sorted Order should be:
+	// 1st: Apex (200) - Name starts with A
+	// 2nd: Bioshock (300) - Name starts with B
+	// 3rd: Zelda (100) - Name starts with Z
+	if results[0].Name != "Apex" || results[0].Points != 3 {
+		t.Errorf("expected 1st place to be Apex (3 pts), got %s (%d pts)", results[0].Name, results[0].Points)
+	}
+	if results[1].Name != "Bioshock" || results[1].Points != 3 {
+		t.Errorf("expected 2nd place to be Bioshock (3 pts), got %s (%d pts)", results[1].Name, results[1].Points)
+	}
+	if results[2].Name != "Zelda" || results[2].Points != 3 {
+		t.Errorf("expected 3rd place to be Zelda (3 pts), got %s (%d pts)", results[2].Name, results[2].Points)
+	}
+}
