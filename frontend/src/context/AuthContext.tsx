@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import type { PoWSolution } from '../utils/pow';
 
 export interface User {
   id: number;
@@ -11,7 +12,7 @@ interface AuthContextType {
   user: User | null;
   token: string | null;
   loading: boolean;
-  login: (username: string, password: string) => Promise<void>;
+  login: (username: string, password: string, pow?: PoWSolution) => Promise<void>;
   logout: () => void;
   updateUserContext: (newUser: User, newToken: string) => void;
   apiFetch: (path: string, options?: RequestInit) => Promise<any>;
@@ -90,18 +91,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => clearInterval(refreshInterval);
   }, [token]);
 
-  const login = async (username: string, password: string) => {
+  const login = async (username: string, password: string, pow?: PoWSolution) => {
     const response = await fetch(`${API_BASE_URL}/auth/login`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username, password, pow }),
     });
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.error || 'Failed to authenticate');
+      const error = new Error(errorData.error || 'Failed to authenticate') as any;
+      error.captchaRequired = !!errorData.captcha_required;
+      error.powChallenge = errorData.pow_challenge;
+      throw error;
     }
 
     const data = await response.json();

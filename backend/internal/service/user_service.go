@@ -1,9 +1,13 @@
 package service
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -12,6 +16,16 @@ import (
 	"gamer-club/backend/internal/models"
 	"gamer-club/backend/internal/repository"
 )
+
+func isValidURL(u string) bool {
+	if u == "" {
+		return true
+	}
+	if len(u) > 500 {
+		return false
+	}
+	return strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://")
+}
 
 // UserService defines the interface for user operations and authentication
 type UserService interface {
@@ -40,8 +54,14 @@ type Claims struct {
 // NewUserService creates a new UserService implementation
 func NewUserService(repo repository.UserRepository) UserService {
 	secret := os.Getenv("JWT_SECRET")
-	if secret == "" {
-		secret = "default_fallback_jwt_secret_please_change"
+	if secret == "" || secret == "default_fallback_jwt_secret_please_change" {
+		log.Println("WARNING: JWT_SECRET environment variable is unset or using unsafe default! Generating an ephemeral random 256-bit key.")
+		randomBytes := make([]byte, 32)
+		if _, err := rand.Read(randomBytes); err == nil {
+			secret = hex.EncodeToString(randomBytes)
+		} else {
+			secret = fmt.Sprintf("ephemeral_fallback_%d", time.Now().UnixNano())
+		}
 	}
 	return &userService{
 		repo:      repo,
@@ -91,6 +111,15 @@ func (s *userService) CreateUser(dto *models.CreateUserDTO) (*models.User, error
 	if dto.Role != "admin" && dto.Role != "user" {
 		return nil, errors.New("invalid role, must be 'admin' or 'user'")
 	}
+	if len(dto.Username) < 2 || len(dto.Username) > 50 {
+		return nil, errors.New("username must be between 2 and 50 characters")
+	}
+	if len(dto.Password) < 3 || len(dto.Password) > 72 {
+		return nil, errors.New("password must be between 3 and 72 characters")
+	}
+	if !isValidURL(dto.AvatarURL) {
+		return nil, errors.New("avatar_url must start with http:// or https:// and cannot exceed 500 characters")
+	}
 
 	existing, err := s.repo.GetByUsername(dto.Username)
 	if err != nil {
@@ -129,6 +158,9 @@ func (s *userService) UpdateUser(id int, dto *models.UserUpdateDTO) error {
 	}
 
 	if dto.Username != "" && dto.Username != u.Username {
+		if len(dto.Username) < 2 || len(dto.Username) > 50 {
+			return errors.New("username must be between 2 and 50 characters")
+		}
 		existing, err := s.repo.GetByUsername(dto.Username)
 		if err != nil {
 			return err
@@ -140,11 +172,18 @@ func (s *userService) UpdateUser(id int, dto *models.UserUpdateDTO) error {
 	}
 
 	if dto.Password != "" {
+		if len(dto.Password) < 3 || len(dto.Password) > 72 {
+			return errors.New("password must be between 3 and 72 characters")
+		}
 		hashed, err := bcrypt.GenerateFromPassword([]byte(dto.Password), bcrypt.DefaultCost)
 		if err != nil {
 			return err
 		}
 		u.Password = string(hashed)
+	}
+
+	if !isValidURL(dto.AvatarURL) {
+		return errors.New("avatar_url must start with http:// or https:// and cannot exceed 500 characters")
 	}
 
 	u.AvatarURL = dto.AvatarURL

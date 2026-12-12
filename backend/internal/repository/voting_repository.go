@@ -18,6 +18,7 @@ type VotingRepository interface {
 	UpdateSessionPhase(id int, phase string) error
 	DeleteSession(id int) error
 	CreateNomination(n *models.Nomination) error
+	DeleteNomination(id, sessionID, userID int) error
 	GetNominationsBySessionID(sessionID int) ([]*models.Nomination, error)
 	GetUserNominations(sessionID, userID int) ([]*models.Nomination, error)
 	SaveVote(v *models.Vote) error
@@ -134,6 +135,24 @@ func (r *votingRepository) CreateNomination(n *models.Nomination) error {
 		return err
 	}
 	n.ID = int(id)
+	return nil
+}
+
+func (r *votingRepository) DeleteNomination(id, sessionID, userID int) error {
+	query := "DELETE FROM nominations WHERE id = ? AND session_id = ? AND user_id = ?"
+	res, err := r.db.Exec(query, id, sessionID, userID)
+	if err != nil {
+		return fmt.Errorf("failed to delete nomination: %w", err)
+	}
+
+	rowsAffected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to verify nomination deletion: %w", err)
+	}
+	if rowsAffected == 0 {
+		return errors.New("nomination not found or does not belong to user")
+	}
+
 	return nil
 }
 

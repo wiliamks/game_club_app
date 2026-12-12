@@ -1,17 +1,13 @@
 import React, { createContext, useContext, useState } from 'react';
 import enUS from '../locales/en-US.json';
 import ptBR from '../locales/pt-BR.json';
-import esES from '../locales/es-ES.json';
-import jaJP from '../locales/ja-JP.json';
 
 const translations: Record<string, any> = {
   'en-US': enUS,
   'pt-BR': ptBR,
-  'es-ES': esES,
-  'ja-JP': jaJP,
 };
 
-type Language = 'en-US' | 'pt-BR' | 'es-ES' | 'ja-JP';
+type Language = 'en-US' | 'pt-BR';
 
 interface LanguageContextType {
   language: Language;
@@ -24,14 +20,12 @@ const LanguageContext = createContext<LanguageContextType | undefined>(undefined
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [language, setLanguageState] = useState<Language>(() => {
     const saved = localStorage.getItem('language');
-    if (saved && ['en-US', 'pt-BR', 'es-ES', 'ja-JP'].includes(saved)) {
+    if (saved && ['en-US', 'pt-BR'].includes(saved)) {
       return saved as Language;
     }
     // Attempt browser language detection, default to en-US
     const browserLang = navigator.language;
     if (browserLang.startsWith('pt')) return 'pt-BR';
-    if (browserLang.startsWith('es')) return 'es-ES';
-    if (browserLang.startsWith('ja')) return 'ja-JP';
     return 'en-US';
   });
 

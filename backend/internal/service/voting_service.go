@@ -18,6 +18,7 @@ type VotingService interface {
 	GetNominations(sessionID int) ([]*models.Nomination, error)
 	GetUserNominations(sessionID, userID int) ([]*models.Nomination, error)
 	NominateGame(userID int, gameID int) error
+	RemoveNomination(userID, nominationID int) error
 	SubmitVote(userID int, preference []int) error
 	GetUserVote(sessionID, userID int) (*models.Vote, error)
 	TransitionPhase(sessionID int, phase string) error
@@ -153,6 +154,21 @@ func (s *votingService) NominateGame(userID int, gameID int) error {
 	return s.repo.CreateNomination(nom)
 }
 
+func (s *votingService) RemoveNomination(userID, nominationID int) error {
+	session, err := s.repo.GetActiveSession()
+	if err != nil {
+		return err
+	}
+	if session == nil {
+		return errors.New("no active voting event is currently running")
+	}
+	if session.Phase != "nomination" {
+		return errors.New("cannot remove nominations outside of the Nomination Phase")
+	}
+
+	return s.repo.DeleteNomination(nominationID, session.ID, userID)
+}
+
 func (s *votingService) SubmitVote(userID int, preference []int) error {
 	session, err := s.repo.GetActiveSession()
 	if err != nil {
@@ -252,20 +268,20 @@ func (s *votingService) TransitionPhase(sessionID int, phase string) error {
 		if err == nil {
 			for _, n := range noms {
 				gExists, err := s.gameRepo.GetGameByID(n.GameID)
-				if err == nil && gExists == nil {
+				if err == nil && (gExists == nil || gExists.TimeToBeat == "") {
 					// Fetch FULL details from IGDB (including real ReleaseDate and real TimeToBeat!)
 					realGame, err := s.igdbClient.GetGameDetails(n.GameID)
 					if err == nil && realGame != nil {
 						_ = s.gameRepo.SaveGame(realGame)
-					} else {
+					} else if gExists == nil {
 						// Fallback if offline/unconfigured
 						newGame := &models.Game{
-							ID:          n.GameID,
-							Name:        n.Name,
-							Summary:     n.Summary,
-							CoverURL:    n.CoverURL,
-							TimeToBeat:  calculateTimeToBeat(n.GameID),
-							IsActive:    false,
+							ID:         n.GameID,
+							Name:       n.Name,
+							Summary:    n.Summary,
+							CoverURL:   n.CoverURL,
+							TimeToBeat: calculateTimeToBeat(n.GameID),
+							IsActive:   false,
 						}
 						_ = s.gameRepo.SaveGame(newGame)
 					}

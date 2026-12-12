@@ -13,11 +13,15 @@ import (
 // AuthHandler handles HTTP requests related to users and authentication
 type AuthHandler struct {
 	userService service.UserService
+	powService  service.PoWService
 }
 
 // NewAuthHandler creates a new AuthHandler
-func NewAuthHandler(userService service.UserService) *AuthHandler {
-	return &AuthHandler{userService: userService}
+func NewAuthHandler(userService service.UserService, powService service.PoWService) *AuthHandler {
+	return &AuthHandler{
+		userService: userService,
+		powService:  powService,
+	}
 }
 
 // Login handles user login requests
@@ -27,9 +31,12 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	clientIP := middleware.GetClientIP(r)
+
 	var req struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
+		Username string               `json:"username"`
+		Password string               `json:"password"`
+		PoW      *service.PoWSolution `json:"pow,omitempty"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -37,10 +44,41 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// If client IP has previously failed login, Proof-of-Work solution is required
+	if h.powService != nil && h.powService.IsPoWRequired(clientIP) {
+		valid, reason := h.powService.VerifySolution(clientIP, req.PoW)
+		if !valid {
+			// Solution missing or invalid: generate a fresh challenge and reject
+			challenge := h.powService.GenerateChallenge(clientIP)
+			RespondJSON(w, http.StatusUnauthorized, map[string]interface{}{
+				"error":            reason,
+				"captcha_required": true,
+				"pow_challenge":    challenge,
+			})
+			return
+		}
+	}
+
 	token, user, err := h.userService.Authenticate(req.Username, req.Password)
 	if err != nil {
+		// First or repeated failure: record failure and generate PoW challenge
+		if h.powService != nil {
+			h.powService.RecordFailure(clientIP)
+			challenge := h.powService.GenerateChallenge(clientIP)
+			RespondJSON(w, http.StatusUnauthorized, map[string]interface{}{
+				"error":            err.Error(),
+				"captcha_required": true,
+				"pow_challenge":    challenge,
+			})
+			return
+		}
 		RespondError(w, http.StatusUnauthorized, err.Error())
 		return
+	}
+
+	// Login successful: reset failure tracking for this client IP
+	if h.powService != nil {
+		h.powService.ResetFailures(clientIP)
 	}
 
 	RespondJSON(w, http.StatusOK, map[string]interface{}{

@@ -1,0 +1,49 @@
+name: Zero-Downtime Deploy to Hostinger
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    name: Deploy Application
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout codebase
+        uses: actions/checkout@v4
+
+      - name: SSH and Execute Rolling Update on Hostinger VPS
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || '22' }} # Falls back to standard 22 if custom port secret is not defined
+          script: |
+            # 1. Enter your project directory on Hostinger
+            # It checks standard home directories first, then falls back to root
+            cd /home/${{ secrets.VPS_USERNAME }}/gamer_club || cd /home/${{ secrets.VPS_USERNAME }}/game_club_app || cd /root/gamer_club || cd /root/game_club_app || exit 1
+            
+            echo "Successfully entered project directory. Fetching latest commit..."
+            
+            # 2. Pull the latest code changes cleanly from GitHub
+            git pull origin main
+            
+            echo "Latest code pulled. Building updated Docker images in the background..."
+            
+            # 3. Compile Go binary and pack Vite assets in the background (Caddy & old containers stay fully online serving users!)
+            docker compose build
+            
+            echo "Build complete. Swapping containers with zero-downtime..."
+            
+            # 4. Swap and recreate only the modified containers on-the-fly
+            docker compose up -d
+            
+            echo "Rolling update successful. Pruning obsolete dangling image layers..."
+            
+            # 5. Clean up stale untagged builds to prevent Hostinger VPS disk bloat
+            docker image prune -f
+            
+            echo "Deployment successfully completed! 🎉"

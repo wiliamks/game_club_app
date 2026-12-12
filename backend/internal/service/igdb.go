@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -34,8 +35,8 @@ type igdbClient struct {
 
 // NewIGDBClient creates a new IGDB Client
 func NewIGDBClient() IGDBClient {
-	clientID := "pga8hva80v3ur2khg3iagj7nv8al77"     //os.Getenv("IGDB_CLIENT_ID")
-	clientSecret := "advlc9mu2r724uqft0lubhsl9f3jin" // os.Getenv("IGDB_CLIENT_SECRET")
+	clientID := os.Getenv("IGDB_CLIENT_ID")
+	clientSecret := os.Getenv("IGDB_CLIENT_SECRET")
 
 	useMock := false
 	if clientID == "" || clientSecret == "" || clientID == "your_igdb_client_id" || clientSecret == "your_igdb_client_secret" {
@@ -122,8 +123,25 @@ func (c *igdbClient) getAccessToken() (string, error) {
 }
 
 func (c *igdbClient) SearchGames(query string) ([]*models.Game, error) {
+	// Sanitize query to prevent Apicalypse query syntax injection and DoS
+	sanitized := strings.TrimSpace(query)
+	if len(sanitized) > 100 {
+		sanitized = sanitized[:100]
+	}
+	// Strip characters that break Apicalypse syntax or inject clauses
+	sanitized = strings.ReplaceAll(sanitized, `\`, "")
+	sanitized = strings.ReplaceAll(sanitized, `"`, "")
+	sanitized = strings.ReplaceAll(sanitized, `;`, "")
+	sanitized = strings.ReplaceAll(sanitized, "\n", " ")
+	sanitized = strings.ReplaceAll(sanitized, "\r", " ")
+	sanitized = strings.TrimSpace(sanitized)
+
+	if sanitized == "" {
+		return []*models.Game{}, nil
+	}
+
 	if c.useMock {
-		return c.getMockGames(query), nil
+		return c.getMockGames(sanitized), nil
 	}
 
 	token, err := c.getAccessToken()
@@ -131,9 +149,9 @@ func (c *igdbClient) SearchGames(query string) ([]*models.Game, error) {
 		return nil, fmt.Errorf("failed to authenticate with IGDB: %w", err)
 	}
 
-	// Construct IGDB Query
+	// Construct IGDB Query safely
 	// Fields: name, summary, cover.url, first_release_date
-	bodyQuery := fmt.Sprintf(`search "%s"; fields name, summary, cover.url, first_release_date; limit 30;`, strings.ReplaceAll(query, `"`, `\"`))
+	bodyQuery := fmt.Sprintf(`search "%s"; fields name, summary, cover.url, first_release_date; limit 30;`, sanitized)
 
 	req, err := http.NewRequest("POST", c.apiURL+"/games", bytes.NewBufferString(bodyQuery))
 	if err != nil {

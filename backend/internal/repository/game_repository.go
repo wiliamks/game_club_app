@@ -13,6 +13,7 @@ import (
 // GameRepository defines the interface for games and reviews database operations
 type GameRepository interface {
 	SaveGame(g *models.Game) error
+	UpdateGame(g *models.Game) error
 	GetGameByID(id int) (*models.Game, error)
 	GetAllGames() ([]*models.Game, error)
 	GetActiveGame() (*models.Game, error)
@@ -44,10 +45,10 @@ func (r *gameRepository) SaveGame(g *models.Game) error {
 			summary = excluded.summary,
 			cover_url = excluded.cover_url,
 			release_date = excluded.release_date,
-			time_to_beat = excluded.time_to_beat,
-			time_to_beat_normal = excluded.time_to_beat_normal,
-			time_to_beat_hastily = excluded.time_to_beat_hastily,
-			time_to_beat_completely = excluded.time_to_beat_completely;`
+			time_to_beat = CASE WHEN excluded.time_to_beat != '' THEN excluded.time_to_beat ELSE games.time_to_beat END,
+			time_to_beat_normal = CASE WHEN excluded.time_to_beat_normal != '' THEN excluded.time_to_beat_normal ELSE games.time_to_beat_normal END,
+			time_to_beat_hastily = CASE WHEN excluded.time_to_beat_hastily != '' THEN excluded.time_to_beat_hastily ELSE games.time_to_beat_hastily END,
+			time_to_beat_completely = CASE WHEN excluded.time_to_beat_completely != '' THEN excluded.time_to_beat_completely ELSE games.time_to_beat_completely END;`
 
 	var relDate interface{}
 	if g.ReleaseDate != nil {
@@ -66,8 +67,31 @@ func (r *gameRepository) SaveGame(g *models.Game) error {
 	return nil
 }
 
+func (r *gameRepository) UpdateGame(g *models.Game) error {
+	query := `UPDATE games SET
+		name = ?,
+		summary = ?,
+		release_date = ?,
+		time_to_beat = ?,
+		time_to_beat_normal = ?,
+		time_to_beat_hastily = ?,
+		time_to_beat_completely = ?
+	WHERE id = ?`
+
+	var relDate interface{}
+	if g.ReleaseDate != nil {
+		relDate = g.ReleaseDate.Format(time.RFC3339)
+	}
+
+	_, err := r.db.Exec(query, g.Name, g.Summary, relDate, g.TimeToBeat, g.TimeToBeatNormal, g.TimeToBeatHastily, g.TimeToBeatCompletely, g.ID)
+	if err != nil {
+		return fmt.Errorf("failed to update game: %w", err)
+	}
+	return nil
+}
+
 func (r *gameRepository) GetGameByID(id int) (*models.Game, error) {
-	query := "SELECT id, name, summary, cover_url, release_date, time_to_beat, last_active_date, is_active, COALESCE(time_to_beat_normal, ''), COALESCE(time_to_beat_hastily, ''), COALESCE(time_to_beat_completely, '') FROM games WHERE id = ?"
+	query := "SELECT id, name, summary, cover_url, release_date, COALESCE(time_to_beat, ''), last_active_date, is_active, COALESCE(time_to_beat_normal, ''), COALESCE(time_to_beat_hastily, ''), COALESCE(time_to_beat_completely, '') FROM games WHERE id = ?"
 	row := r.db.QueryRow(query, id)
 
 	g := &models.Game{}
@@ -98,7 +122,7 @@ func (r *gameRepository) GetGameByID(id int) (*models.Game, error) {
 }
 
 func (r *gameRepository) GetAllGames() ([]*models.Game, error) {
-	query := "SELECT id, name, summary, cover_url, release_date, time_to_beat, last_active_date, is_active, COALESCE(time_to_beat_normal, ''), COALESCE(time_to_beat_hastily, ''), COALESCE(time_to_beat_completely, '') FROM games"
+	query := "SELECT id, name, summary, cover_url, release_date, COALESCE(time_to_beat, ''), last_active_date, is_active, COALESCE(time_to_beat_normal, ''), COALESCE(time_to_beat_hastily, ''), COALESCE(time_to_beat_completely, '') FROM games"
 	rows, err := r.db.Query(query)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query games: %w", err)
@@ -134,7 +158,7 @@ func (r *gameRepository) GetAllGames() ([]*models.Game, error) {
 }
 
 func (r *gameRepository) GetActiveGame() (*models.Game, error) {
-	query := "SELECT id, name, summary, cover_url, release_date, time_to_beat, last_active_date, is_active, COALESCE(time_to_beat_normal, ''), COALESCE(time_to_beat_hastily, ''), COALESCE(time_to_beat_completely, '') FROM games WHERE is_active = 1 LIMIT 1"
+	query := "SELECT id, name, summary, cover_url, release_date, COALESCE(time_to_beat, ''), last_active_date, is_active, COALESCE(time_to_beat_normal, ''), COALESCE(time_to_beat_hastily, ''), COALESCE(time_to_beat_completely, '') FROM games WHERE is_active = 1 LIMIT 1"
 	row := r.db.QueryRow(query)
 
 	g := &models.Game{}
@@ -196,9 +220,6 @@ func (r *gameRepository) DeactivateActiveGame() error {
 }
 
 func (r *gameRepository) SaveReview(review *models.Review) error {
-	// Defense-in-depth: explicitly clear any existing review from the same user to ensure zero duplicate records
-	_, _ = r.db.Exec("DELETE FROM reviews WHERE game_id = ? AND user_id = ?", review.GameID, review.UserID)
-
 	query := `INSERT INTO reviews (game_id, user_id, username, title, avatar_url, gameplay, art, story, soundtrack, fun, comment, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(game_id, user_id) DO UPDATE SET

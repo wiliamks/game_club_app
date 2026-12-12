@@ -2,7 +2,7 @@
 
 Gamer Club is a modern, high-performance, full-stack web application designed for gaming communities to catalog games, submit detailed review scorecards, and run collaborative, ranked-choice preferential voting cycles.
 
-The entire application is containerized, secure, fully internationalized (out-of-the-box support for English, Portuguese, Spanish, and Japanese), and responsive on all screen sizes, ranging from wide 4K desktop displays to compact mobile touchscreens.
+The entire application is containerized, secure, fully internationalized (out-of-the-box support for English and Portuguese), and responsive on all screen sizes, ranging from wide 4K desktop displays to compact mobile touchscreens.
 
 ---
 

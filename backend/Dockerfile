@@ -25,14 +25,19 @@ RUN apk add --no-cache tzdata ca-certificates
 
 WORKDIR /app
 
-# Create a writable directory for persistent SQLite database mounts
-RUN mkdir -p /app/data
+# Create a dedicated non-root user and persistent SQLite database directory
+RUN adduser -D -u 10001 -s /sbin/nologin appuser && \
+    mkdir -p /app/data && \
+    chown -R appuser:appuser /app
 
 COPY --from=builder /app/server .
+RUN chown appuser:appuser /app/server
 
 # Set default production environment
 ENV PORT=8080
 ENV DB_PATH=/app/data/gamer_club.db
+
+USER appuser
 
 EXPOSE 8080
 

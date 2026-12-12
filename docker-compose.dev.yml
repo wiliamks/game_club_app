@@ -1,0 +1,36 @@
+services:
+  backend-dev:
+    image: golang:1.23-alpine
+    working_dir: /app
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./backend:/app
+      - gamer_club_db_dev:/app/data
+    environment:
+      - PORT=8080
+      - DB_PATH=/app/data/gamer_club_dev.db
+      - JWT_SECRET=development_only_secret_key_123_xyz
+    # Install and run Air for instant Go live-recompilation on save
+    command: sh -c "go install github.com/air-verse/air@latest && air"
+    restart: unless-stopped
+
+  frontend-dev:
+    image: node:22-alpine
+    working_dir: /app
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      # Keeps container node_modules isolated from the host
+      - /app/node_modules
+    environment:
+      - VITE_API_URL=http://localhost:8080/api
+    depends_on:
+      - backend-dev
+    # Start Vite in host-exposed dev mode for Hot Module Replacement (HMR)
+    command: npm run dev -- --host
+    restart: unless-stopped
+
+volumes:
+  gamer_club_db_dev:

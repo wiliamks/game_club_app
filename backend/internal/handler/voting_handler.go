@@ -138,6 +138,35 @@ func (h *VotingHandler) NominateGame(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// DeleteNomination removes a nomination owned by the logged-in user
+func (h *VotingHandler) DeleteNomination(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodDelete {
+		RespondError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+
+	user := middleware.GetUserFromContext(r.Context())
+	if user == nil {
+		RespondError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	nominationID, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil || nominationID <= 0 {
+		RespondError(w, http.StatusBadRequest, "invalid nomination ID")
+		return
+	}
+
+	if err := h.votingService.RemoveNomination(user.ID, nominationID); err != nil {
+		RespondError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	RespondJSON(w, http.StatusOK, map[string]string{
+		"message": "nomination removed successfully",
+	})
+}
+
 // SubmitVote handles ranked-choice preferences submission
 func (h *VotingHandler) SubmitVote(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {

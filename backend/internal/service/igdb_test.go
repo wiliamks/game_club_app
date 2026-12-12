@@ -99,4 +99,13 @@ func TestIGDBClientHttp(t *testing.T) {
 	if game.TimeToBeatCompletely != "40" {
 		t.Errorf("expected TimeToBeatCompletely '40', got '%s'", game.TimeToBeatCompletely)
 	}
+
+	// 3. Test SearchGames with malicious query characters (injection test)
+	sanitizedGames, err := client.SearchGames(`Fantasy\"; where id = 1; \n `)
+	if err != nil {
+		t.Fatalf("SearchGames with injection payload should be sanitized cleanly, got err: %v", err)
+	}
+	if len(sanitizedGames) != 1 {
+		t.Errorf("expected sanitized search to find Fantasy, got %d games", len(sanitizedGames))
+	}
 }

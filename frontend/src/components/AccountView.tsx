@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import { User, KeyRound, CheckCircle, Image } from 'lucide-react';
+import { NotificationToast } from './NotificationToast';
+import { User, KeyRound, Image } from 'lucide-react';
 
 export const AccountView: React.FC = () => {
   const { user, apiFetch, updateUserContext } = useAuth();
@@ -38,6 +39,15 @@ export const AccountView: React.FC = () => {
 
   return (
     <div className="p-8 max-w-2xl mx-auto">
+      <NotificationToast
+        message={error || success}
+        variant={error ? 'error' : 'success'}
+        onClose={() => {
+          setError('');
+          setSuccess('');
+        }}
+      />
+
       <div className="mb-8">
         <h1 className="text-3xl font-black">{t('account.title')}</h1>
         <p className="text-slate-500 dark:text-slate-400 mt-2">{t('account.subtitle')}</p>
@@ -46,19 +56,6 @@ export const AccountView: React.FC = () => {
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6">
         <form onSubmit={handleSubmit} className="space-y-6">
           
-          {success && (
-            <div className="flex items-center space-x-2 bg-emerald-50 dark:bg-emerald-950/20 border-l-4 border-emerald-500 text-emerald-700 dark:text-emerald-400 p-4 rounded-r-xl">
-              <CheckCircle className="w-5 h-5 flex-shrink-0" />
-              <span className="text-sm font-semibold">{success}</span>
-            </div>
-          )}
-
-          {error && (
-            <div className="bg-red-50 dark:bg-red-950/20 border-l-4 border-red-500 text-red-700 dark:text-red-400 p-4 rounded-r-xl text-sm font-semibold">
-              {error}
-            </div>
-          )}
-
           <div className="space-y-2">
             <label className="block text-sm font-bold text-slate-700 dark:text-slate-300">
               {t('account.newUsername')}

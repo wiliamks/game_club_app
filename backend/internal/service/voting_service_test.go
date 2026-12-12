@@ -67,6 +67,16 @@ func (m *mockVotingRepository) CreateNomination(n *models.Nomination) error {
 	return nil
 }
 
+func (m *mockVotingRepository) DeleteNomination(id, sessionID, userID int) error {
+	for i, n := range m.nominations {
+		if n.ID == id && n.SessionID == sessionID && n.UserID == userID {
+			m.nominations = append(m.nominations[:i], m.nominations[i+1:]...)
+			return nil
+		}
+	}
+	return errors.New("nomination not found or does not belong to user")
+}
+
 func (m *mockVotingRepository) GetNominationsBySessionID(sessionID int) ([]*models.Nomination, error) {
 	return m.nominations, nil
 }
@@ -303,6 +313,47 @@ func TestVotingService(t *testing.T) {
 	actSess, _ = s.GetActiveSession()
 	if actSess != nil {
 		t.Error("expected session to be deleted/canceled")
+	}
+}
+
+func TestVotingServiceRemoveNomination(t *testing.T) {
+	repo := newMockVotingRepository()
+	gameRepo := newMockGameRepository()
+	igdb := &mockIGDBClient{games: make(map[int]*models.Game)}
+	igdb.games[10] = &models.Game{ID: 10, Name: "Elden Ring"}
+
+	s := NewVotingService(repo, gameRepo, igdb)
+	session, err := s.StartSession("Removal Test", 1)
+	if err != nil {
+		t.Fatalf("failed to start voting session: %v", err)
+	}
+	if err := s.NominateGame(1, 10); err != nil {
+		t.Fatalf("failed to nominate game: %v", err)
+	}
+
+	nominationID := repo.nominations[0].ID
+	if err := s.RemoveNomination(2, nominationID); err == nil {
+		t.Error("expected error when another user tries to remove a nomination")
+	}
+	if len(repo.nominations) != 1 {
+		t.Fatal("nomination should remain after an unauthorized removal attempt")
+	}
+
+	if err := s.RemoveNomination(1, nominationID); err != nil {
+		t.Fatalf("owner should be able to remove their nomination: %v", err)
+	}
+	if len(repo.nominations) != 0 {
+		t.Fatal("expected nomination to be removed")
+	}
+
+	// Removing a nomination must free its slot for the user.
+	if err := s.NominateGame(1, 10); err != nil {
+		t.Fatalf("user should be able to nominate again after removal: %v", err)
+	}
+
+	session.Phase = "voting"
+	if err := s.RemoveNomination(1, repo.nominations[0].ID); err == nil {
+		t.Error("expected error when removing a nomination outside the nomination phase")
 	}
 }
 

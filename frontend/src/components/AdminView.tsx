@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { NotificationToast } from './NotificationToast';
 import { 
   Users, 
   Gamepad, 
@@ -250,25 +251,20 @@ export const AdminView: React.FC = () => {
 
   return (
     <div className="p-8 max-w-5xl mx-auto space-y-8 pb-16">
-      
+      <NotificationToast
+        message={error || success}
+        variant={error ? 'error' : 'success'}
+        onClose={() => {
+          setError('');
+          setSuccess('');
+        }}
+      />
+
       {/* Upper header */}
       <div>
         <h1 className="text-3xl font-black">{t('admin.title')}</h1>
         <p className="text-slate-500 mt-1">{t('admin.adminSubtitle')}</p>
       </div>
-
-      {/* Banner messages */}
-      {success && (
-        <div className="bg-emerald-50 dark:bg-emerald-950/20 border-l-4 border-emerald-500 text-emerald-700 dark:text-emerald-400 p-4 rounded-r-xl text-sm font-semibold">
-          {success}
-        </div>
-      )}
-
-      {error && (
-        <div className="bg-red-50 dark:bg-red-950/20 border-l-4 border-red-500 text-red-700 dark:text-red-400 p-4 rounded-r-xl text-sm font-semibold">
-          {error}
-        </div>
-      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         

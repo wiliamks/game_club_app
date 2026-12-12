@@ -30,7 +30,10 @@ func InitDB() (*sql.DB, error) {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
 
-	// Enable Foreign Keys and WAL Mode for SQLite performance
+	// Enable Busy Timeout, Foreign Keys and WAL Mode for SQLite concurrency & performance
+	if _, err := db.Exec("PRAGMA busy_timeout = 5000;"); err != nil {
+		return nil, fmt.Errorf("failed to enable busy timeout: %w", err)
+	}
 	if _, err := db.Exec("PRAGMA foreign_keys = ON;"); err != nil {
 		return nil, fmt.Errorf("failed to enable foreign keys: %w", err)
 	}
@@ -159,8 +162,11 @@ func seedDefaultAdmin(db *sql.DB) error {
 	}
 
 	if count == 0 {
-		// No users exist, seed default admin: admin/admin
-		hashed, err := bcrypt.GenerateFromPassword([]byte("admin"), bcrypt.DefaultCost)
+		adminPass := os.Getenv("INITIAL_ADMIN_PASSWORD")
+		if adminPass == "" {
+			adminPass = "admin"
+		}
+		hashed, err := bcrypt.GenerateFromPassword([]byte(adminPass), bcrypt.DefaultCost)
 		if err != nil {
 			return err
 		}
@@ -169,7 +175,7 @@ func seedDefaultAdmin(db *sql.DB) error {
 		if err != nil {
 			return err
 		}
-		log.Println("Database was empty. Seeded default admin account (username: 'admin', password: 'admin')")
+		log.Printf("Database was empty. Seeded default admin account (username: 'admin', password: '%s')", adminPass)
 	}
 
 	return nil

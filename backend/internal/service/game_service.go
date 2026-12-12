@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -20,6 +21,7 @@ type GameService interface {
 	DeactivateActiveGame() error
 	DeleteReview(userID, gameID int) error
 	DeleteGame(id int) error
+	UpdateGame(id int, dto *models.UpdateGameDTO) (*models.Game, error)
 	ToggleReaction(reviewID, userID int, emoji string) error
 }
 
@@ -68,15 +70,29 @@ func (s *gameService) GetGameDetails(gameID int, userID int) (*models.GameDetail
 		return nil, err
 	}
 
-	// If game does not exist locally, fetch from IGDB and insert into local DB
-	if g == nil {
-		g, err = s.igdbClient.GetGameDetails(gameID)
-		if err != nil {
+	// If game does not exist locally or is missing TimeToBeat metadata, fetch from IGDB and update local DB
+	if g == nil || (g.TimeToBeat == "" && g.TimeToBeatNormal == "") {
+		igdbGame, err := s.igdbClient.GetGameDetails(gameID)
+		if err == nil && igdbGame != nil {
+			if g == nil {
+				g = igdbGame
+			} else {
+				if g.TimeToBeat == "" {
+					g.TimeToBeat = igdbGame.TimeToBeat
+				}
+				if g.TimeToBeatNormal == "" {
+					g.TimeToBeatNormal = igdbGame.TimeToBeatNormal
+				}
+				if g.TimeToBeatHastily == "" {
+					g.TimeToBeatHastily = igdbGame.TimeToBeatHastily
+				}
+				if g.TimeToBeatCompletely == "" {
+					g.TimeToBeatCompletely = igdbGame.TimeToBeatCompletely
+				}
+			}
+			_ = s.repo.SaveGame(g)
+		} else if g == nil {
 			return nil, fmt.Errorf("failed to fetch game details from IGDB: %w", err)
-		}
-
-		if err := s.repo.SaveGame(g); err != nil {
-			return nil, fmt.Errorf("failed to save imported game details locally: %w", err)
 		}
 	}
 
@@ -115,6 +131,18 @@ func (s *gameService) SubmitReview(userID int, username string, gameID int, r *m
 		return errors.New("review ratings must be between 0 and 5")
 	}
 
+	if len(r.Title) > 200 {
+		return errors.New("review title cannot exceed 200 characters")
+	}
+	if len(r.Comment) > 5000 {
+		return errors.New("review comment cannot exceed 5000 characters")
+	}
+	if r.AvatarURL != "" {
+		if len(r.AvatarURL) > 500 || (!strings.HasPrefix(r.AvatarURL, "http://") && !strings.HasPrefix(r.AvatarURL, "https://")) {
+			return errors.New("avatar_url must start with http:// or https:// and cannot exceed 500 characters")
+		}
+	}
+
 	// Ensure the game exists in our local DB before saving the review (since reviews reference games)
 	g, err := s.repo.GetGameByID(gameID)
 	if err != nil {
@@ -145,14 +173,31 @@ func (s *gameService) SetActiveGame(gameID int) error {
 		return err
 	}
 
-	// Ensure the game exists locally
-	if g == nil {
-		g, err = s.igdbClient.GetGameDetails(gameID)
-		if err != nil {
+	// Ensure the game exists locally with TimeToBeat metadata
+	if g == nil || (g.TimeToBeat == "" && g.TimeToBeatNormal == "") {
+		igdbGame, err := s.igdbClient.GetGameDetails(gameID)
+		if err == nil && igdbGame != nil {
+			if g == nil {
+				g = igdbGame
+			} else {
+				if g.TimeToBeat == "" {
+					g.TimeToBeat = igdbGame.TimeToBeat
+				}
+				if g.TimeToBeatNormal == "" {
+					g.TimeToBeatNormal = igdbGame.TimeToBeatNormal
+				}
+				if g.TimeToBeatHastily == "" {
+					g.TimeToBeatHastily = igdbGame.TimeToBeatHastily
+				}
+				if g.TimeToBeatCompletely == "" {
+					g.TimeToBeatCompletely = igdbGame.TimeToBeatCompletely
+				}
+			}
+			if err := s.repo.SaveGame(g); err != nil {
+				return fmt.Errorf("failed to save imported game: %w", err)
+			}
+		} else if g == nil {
 			return fmt.Errorf("failed to import game details: %w", err)
-		}
-		if err := s.repo.SaveGame(g); err != nil {
-			return fmt.Errorf("failed to save imported game: %w", err)
 		}
 	}
 
@@ -236,4 +281,71 @@ func (s *gameService) DeleteReview(userID, gameID int) error {
 
 func (s *gameService) DeleteGame(id int) error {
 	return s.repo.DeleteGame(id)
+}
+
+func (s *gameService) UpdateGame(id int, dto *models.UpdateGameDTO) (*models.Game, error) {
+	g, err := s.repo.GetGameByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if g == nil {
+		return nil, errors.New("game not found")
+	}
+
+	name := strings.TrimSpace(dto.Name)
+	if name == "" {
+		return nil, errors.New("game name cannot be empty")
+	}
+	if len(name) > 200 {
+		return nil, errors.New("game name cannot exceed 200 characters")
+	}
+	g.Name = name
+
+	g.Summary = strings.TrimSpace(dto.Summary)
+
+	// Update release date if provided
+	if dto.ReleaseDate != "" {
+		var parsedTime time.Time
+		if t, err := time.Parse("2006-01-02", dto.ReleaseDate); err == nil {
+			parsedTime = t
+			g.ReleaseDate = &parsedTime
+		} else if t, err := time.Parse(time.RFC3339, dto.ReleaseDate); err == nil {
+			parsedTime = t
+			g.ReleaseDate = &parsedTime
+		} else {
+			return nil, errors.New("invalid release date format, expected YYYY-MM-DD")
+		}
+	}
+
+	// Helper to normalize hour strings
+	normalizeHours := func(val string) string {
+		v := strings.TrimSpace(val)
+		if v == "" {
+			return ""
+		}
+		if !strings.Contains(strings.ToLower(v), "hour") {
+			return v + " hours"
+		}
+		return v
+	}
+
+	// Update Main Story / Normal time to beat
+	mainTTB := dto.TimeToBeatNormal
+	if mainTTB == "" {
+		mainTTB = dto.TimeToBeat
+	}
+	g.TimeToBeat = normalizeHours(mainTTB)
+	g.TimeToBeatNormal = normalizeHours(mainTTB)
+
+	// Update Hastily time to beat
+	g.TimeToBeatHastily = normalizeHours(dto.TimeToBeatHastily)
+
+	// Update Completely / 100% time to beat
+	g.TimeToBeatCompletely = normalizeHours(dto.TimeToBeatCompletely)
+
+	if err := s.repo.UpdateGame(g); err != nil {
+		return nil, err
+	}
+
+	return g, nil
 }

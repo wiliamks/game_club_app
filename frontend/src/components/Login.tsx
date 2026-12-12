@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
-import { Gamepad2, Sun, Moon, Languages } from 'lucide-react';
+import { NotificationToast } from './NotificationToast';
+import { Gamepad2, Sun, Moon, Languages, ShieldCheck, Loader2 } from 'lucide-react';
+import { solvePoW, type PoWChallenge } from '../utils/pow';
 
 export const Login: React.FC = () => {
   const { login } = useAuth();
@@ -13,24 +15,39 @@ export const Login: React.FC = () => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [powChallenge, setPowChallenge] = useState<PoWChallenge | null>(null);
+  const [solvingPoW, setSolvingPoW] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setSubmitting(true);
 
+    let powSolution = undefined;
+
     try {
-      await login(username, password);
+      if (powChallenge) {
+        setSolvingPoW(true);
+        powSolution = await solvePoW(powChallenge);
+        setSolvingPoW(false);
+      }
+
+      await login(username, password, powSolution);
     } catch (err: any) {
       setError(err.message || t('login.invalid'));
+      if (err.captchaRequired && err.powChallenge) {
+        setPowChallenge(err.powChallenge);
+      }
     } finally {
+      setSolvingPoW(false);
       setSubmitting(false);
     }
   };
 
   return (
     <div className="min-h-screen flex flex-col justify-center py-12 sm:px-6 lg:px-8 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-50 transition-colors">
-      
+      <NotificationToast message={error} variant="error" onClose={() => setError('')} />
+
       {/* Header controls */}
       <div className="absolute top-4 right-4 flex items-center space-x-4">
         {/* Language selector */}
@@ -41,8 +58,6 @@ export const Login: React.FC = () => {
             <span>
               {language === 'en-US' && '🇬🇧'}
               {language === 'pt-BR' && '🇧🇷'}
-              {language === 'es-ES' && '🇪🇸'}
-              {language === 'ja-JP' && '🇯🇵'}
             </span>
           </div>
 
@@ -54,8 +69,6 @@ export const Login: React.FC = () => {
           >
             <option value="en-US">🇬🇧 English</option>
             <option value="pt-BR">🇧🇷 Português</option>
-            <option value="es-ES">🇪🇸 Español</option>
-            <option value="ja-JP">🇯🇵 日本語</option>
           </select>
         </div>
 
@@ -86,9 +99,10 @@ export const Login: React.FC = () => {
         <div className="bg-white dark:bg-slate-900 py-8 px-4 border border-slate-200 dark:border-slate-850 sm:rounded-2xl sm:px-10 shadow-xl dark:shadow-slate-950/50">
           <form className="space-y-6" onSubmit={handleSubmit}>
             
-            {error && (
-              <div className="bg-red-550 border-l-4 border-red-550 bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-400 p-3 rounded-r-lg text-sm font-medium">
-                {error}
+            {powChallenge && (
+              <div className="flex items-center space-x-2.5 text-xs font-semibold px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60 animate-in fade-in duration-300">
+                <ShieldCheck className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>{t('login.securityChallengeActive')}</span>
               </div>
             )}
 
@@ -124,7 +138,16 @@ export const Login: React.FC = () => {
                 disabled={submitting}
                 className="w-full flex justify-center py-2.5 px-4 border border-transparent rounded-xl shadow-md text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition disabled:opacity-50"
               >
-                {submitting ? '...' : t('login.button')}
+                {solvingPoW ? (
+                  <span className="flex items-center justify-center space-x-2">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{t('login.verifyingSecurity')}</span>
+                  </span>
+                ) : submitting ? (
+                  '...'
+                ) : (
+                  t('login.button')
+                )}
               </button>
             </div>
           </form>

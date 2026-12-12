@@ -207,4 +207,25 @@ func TestUserService(t *testing.T) {
 	if freshToken == "" {
 		t.Error("expected generated token to be non-empty")
 	}
+
+	// Security Input Validation Tests
+	_, err = s.CreateUser(&models.CreateUserDTO{Username: "a", Password: "validpass", Role: "user"})
+	if err == nil {
+		t.Error("expected error for username shorter than 2 chars")
+	}
+
+	_, err = s.CreateUser(&models.CreateUserDTO{Username: "valid_name", Password: string(make([]byte, 73)), Role: "user"})
+	if err == nil {
+		t.Error("expected error for password exceeding 72 chars")
+	}
+
+	_, err = s.CreateUser(&models.CreateUserDTO{Username: "valid_user2", Password: "validpass", Role: "user", AvatarURL: "data:image/svg;base64,alert"})
+	if err == nil {
+		t.Error("expected error for unsafe avatar_url")
+	}
+
+	err = s.UpdateUser(foundUser.ID, &models.UserUpdateDTO{AvatarURL: "javascript:alert(1)"})
+	if err == nil {
+		t.Error("expected error updating user with javascript avatar URL")
+	}
 }

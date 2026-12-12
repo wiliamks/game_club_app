@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { NotificationToast } from './NotificationToast';
 import ALL_EMOJIS from '../emojis.json';
 import { 
   Star, 
@@ -16,7 +17,8 @@ import {
   ArrowDown,
   Trash2,
   ChevronLeft,
-  Smile
+  Smile,
+  Pencil
 } from 'lucide-react';
 
 interface Game {
@@ -295,6 +297,68 @@ export const GamesView: React.FC = () => {
     }
   };
 
+  // Edit Game Modal State (Admin only)
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editSummary, setEditSummary] = useState('');
+  const [editReleaseDate, setEditReleaseDate] = useState('');
+  const [editTimeToBeat, setEditTimeToBeat] = useState('');
+  const [editTimeToBeatHastily, setEditTimeToBeatHastily] = useState('');
+  const [editTimeToBeatCompletely, setEditTimeToBeatCompletely] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState('');
+
+  const openEditModal = () => {
+    if (!details) return;
+    setEditName(details.game.name);
+    setEditSummary(details.game.summary || '');
+    if (details.game.release_date) {
+      const d = new Date(details.game.release_date);
+      setEditReleaseDate(d.toISOString().split('T')[0]);
+    } else {
+      setEditReleaseDate('');
+    }
+    const ttb = details.game.time_to_beat_normal || details.game.time_to_beat || '';
+    setEditTimeToBeat(ttb.replace(/ hours/i, '').trim());
+    setEditTimeToBeatHastily((details.game.time_to_beat_hastily || '').replace(/ hours/i, '').trim());
+    setEditTimeToBeatCompletely((details.game.time_to_beat_completely || '').replace(/ hours/i, '').trim());
+    setEditError('');
+    setIsEditModalOpen(true);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (selectedGameId === null) return;
+    setSavingEdit(true);
+    setEditError('');
+
+    try {
+      await apiFetch(`/admin/games/${selectedGameId}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: editName,
+          summary: editSummary,
+          release_date: editReleaseDate,
+          time_to_beat: editTimeToBeat ? `${editTimeToBeat} hours` : '',
+          time_to_beat_normal: editTimeToBeat ? `${editTimeToBeat} hours` : '',
+          time_to_beat_hastily: editTimeToBeatHastily ? `${editTimeToBeatHastily} hours` : '',
+          time_to_beat_completely: editTimeToBeatCompletely ? `${editTimeToBeatCompletely} hours` : '',
+        }),
+      });
+
+      setIsEditModalOpen(false);
+      setReviewSuccess(t('games.gameUpdated'));
+      // Reload game details and list
+      const updatedDetails = await apiFetch(`/games/${selectedGameId}`);
+      setDetails(updatedDetails);
+      loadGames();
+    } catch (err: any) {
+      setEditError(err.message || 'Failed to update game');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   // Sorting & Pinning list calculation
   const getSortedGamesList = () => {
     // Filter games: only show active game or games that were active at some point
@@ -391,7 +455,16 @@ export const GamesView: React.FC = () => {
 
   return (
     <div className="flex flex-col lg:flex-row h-[calc(100vh-64px)] md:h-screen overflow-hidden">
-      
+      <NotificationToast
+        message={editError || reviewError || reviewSuccess}
+        variant={editError || reviewError ? 'error' : 'success'}
+        onClose={() => {
+          setEditError('');
+          setReviewError('');
+          setReviewSuccess('');
+        }}
+      />
+
       {/* Column 1: Games List (remains visible) */}
       <div className={`w-full lg:w-96 border-r border-slate-200 dark:border-slate-800 flex flex-col h-full bg-slate-50/50 dark:bg-slate-950/20 transition-colors ${selectedGameId !== null ? 'hidden lg:flex' : 'flex'}`}>
         
@@ -494,12 +567,14 @@ export const GamesView: React.FC = () => {
                     )}
                   </div>
                   <h3 className="text-sm font-black text-slate-900 dark:text-white truncate mt-1">{g.name}</h3>
-                  {g.average_score > 0 && (
-                    <div className="flex items-center text-[10px] font-black text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded w-fit mt-1">
-                      <Star className="w-3 h-3 fill-current mr-0.5" />
-                      <span>{g.average_score.toFixed(1)}</span>
-                    </div>
-                  )}
+                  <div className="flex items-center space-x-1.5 mt-1 flex-wrap gap-y-1">
+                    {g.average_score > 0 && (
+                      <div className="flex items-center text-[10px] font-black text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded w-fit">
+                        <Star className="w-3 h-3 fill-current mr-0.5" />
+                        <span>{g.average_score.toFixed(1)}</span>
+                      </div>
+                    )}
+                  </div>
                   {g.release_date && (
                     <p className="text-[11px] text-slate-400 dark:text-slate-500 truncate mt-1">
                       {new Date(g.release_date).toLocaleDateString()}
@@ -540,13 +615,22 @@ export const GamesView: React.FC = () => {
             {/* Game metadata block */}
             <div className="flex flex-col md:flex-row items-start md:space-x-6 space-y-4 md:space-y-0 pb-6 border-b border-slate-100 dark:border-slate-800 relative">
               {user?.role === 'admin' && (
-                <button
-                  onClick={handleDeleteGame}
-                  className="absolute top-0 right-0 p-2 text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-xl transition active:scale-90"
-                  title="Delete Game"
-                >
-                  <Trash2 className="w-5 h-5" />
-                </button>
+                <div className="absolute top-0 right-0 flex items-center space-x-1">
+                  <button
+                    onClick={openEditModal}
+                    className="p-2 text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 rounded-xl transition active:scale-90"
+                    title={t('games.editGame') || "Edit Game"}
+                  >
+                    <Pencil className="w-5 h-5" />
+                  </button>
+                  <button
+                    onClick={handleDeleteGame}
+                    className="p-2 text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-xl transition active:scale-90"
+                    title={t('admin.delete') || "Delete Game"}
+                  >
+                    <Trash2 className="w-5 h-5" />
+                  </button>
+                </div>
               )}
               <img
                 src={details.game.cover_url || 'https://images.igdb.com/igdb/image/upload/t_cover_big/co1r3d.jpg'}
@@ -572,32 +656,39 @@ export const GamesView: React.FC = () => {
                     </span>
                   )}
 
-                  {(details.game.time_to_beat_hastily || details.game.time_to_beat_normal || details.game.time_to_beat_completely) && (
+                  {(details.game.time_to_beat || details.game.time_to_beat_hastily || details.game.time_to_beat_normal || details.game.time_to_beat_completely) && (
                     <div className="flex items-center space-x-1 text-slate-500 dark:text-slate-400 flex-wrap">
                       {details.game.release_date && <span className="text-slate-300 dark:text-slate-700 mr-2">•</span>}
                       {(() => {
                         const formatHours = (val: string) => {
                           if (!val) return '';
-                          const num = val.replace(' hours', '').trim();
+                          const num = val.replace(/ hours/i, '').trim();
                           return t('games.hours', { count: num });
                         };
 
+                        const g = details.game;
+                        const mainTime = g.time_to_beat_normal || g.time_to_beat;
+                        const showHastily = g.time_to_beat_hastily && g.time_to_beat_hastily !== mainTime;
+                        const showCompletely = g.time_to_beat_completely && g.time_to_beat_completely !== mainTime;
+
                         return (
                           <>
-                            <span className="flex items-center">
-                              <span className="mr-1.5">🕒</span>
-                              {t('games.timeToBeat')}: <strong className="text-indigo-600 dark:text-indigo-400 ml-1">{formatHours(details.game.time_to_beat_hastily || details.game.time_to_beat)}</strong>
-                            </span>
-                            {details.game.time_to_beat_normal && (
+                            {mainTime && (
                               <span className="flex items-center">
-                                <span className="mx-1.5 text-slate-300 dark:text-slate-700">|</span>
-                                {t('games.mainSides')}: <strong className="text-indigo-600 dark:text-indigo-400 ml-1">{formatHours(details.game.time_to_beat_normal)}</strong>
+                                <span className="mr-1.5">🕒</span>
+                                {t('games.timeToBeat')}: <strong className="text-indigo-600 dark:text-indigo-400 ml-1">{formatHours(mainTime)}</strong>
                               </span>
                             )}
-                            {details.game.time_to_beat_completely && (
+                            {showHastily && (
                               <span className="flex items-center">
                                 <span className="mx-1.5 text-slate-300 dark:text-slate-700">|</span>
-                                {t('games.completionist')}: <strong className="text-indigo-600 dark:text-indigo-400 ml-1">{formatHours(details.game.time_to_beat_completely)}</strong>
+                                {t('games.mainStory') || 'Hastily'}: <strong className="text-indigo-600 dark:text-indigo-400 ml-1">{formatHours(g.time_to_beat_hastily)}</strong>
+                              </span>
+                            )}
+                            {showCompletely && (
+                              <span className="flex items-center">
+                                <span className="mx-1.5 text-slate-300 dark:text-slate-700">|</span>
+                                {t('games.completionist')}: <strong className="text-indigo-600 dark:text-indigo-400 ml-1">{formatHours(g.time_to_beat_completely)}</strong>
                               </span>
                             )}
                           </>
@@ -651,18 +742,6 @@ export const GamesView: React.FC = () => {
                     ? t('games.updateReview')
                     : t('games.writeReview')}
                 </h3>
-
-                {reviewSuccess && (
-                  <div className="bg-emerald-50 dark:bg-emerald-950/20 border-l-4 border-emerald-500 text-emerald-700 dark:text-emerald-400 p-3 rounded text-xs font-semibold">
-                    {reviewSuccess}
-                  </div>
-                )}
-
-                {reviewError && (
-                  <div className="bg-red-50 dark:bg-red-950/20 border-l-4 border-red-500 text-red-700 dark:text-red-400 p-3 rounded text-xs font-semibold">
-                    {reviewError}
-                  </div>
-                )}
 
                 <form onSubmit={handleReviewSubmit} className="space-y-4">
                   <div className="space-y-1">
@@ -1085,6 +1164,136 @@ export const GamesView: React.FC = () => {
                 </table>
               )}
             </div>
+
+          </div>
+        </div>
+      )}
+
+      {/* Edit Game Modal (Admin only) */}
+      {isEditModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+
+            {/* Modal Header */}
+            <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <Pencil className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+                <h2 className="text-xl font-black">{t('games.editGame')}</h2>
+              </div>
+              <button
+                onClick={() => setIsEditModalOpen(false)}
+                className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Body / Form */}
+            <form onSubmit={handleSaveEdit} className="p-6 space-y-4 overflow-y-auto flex-1">
+              {/* Game Name */}
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1.5">
+                  {t('games.gameName')}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-slate-950 font-medium"
+                />
+              </div>
+
+              {/* Release Date */}
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1.5">
+                  {t('games.gameReleaseDate')}
+                </label>
+                <input
+                  type="date"
+                  value={editReleaseDate}
+                  onChange={(e) => setEditReleaseDate(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-slate-950 font-medium"
+                />
+              </div>
+
+              {/* Time to Beat Playstyles (Normal, Main Story, 100% Completionist) */}
+              <div>
+                <span className="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">
+                  🕒 {t('games.timeToBeat')}
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                      {t('games.normal')}
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ex: 25"
+                      value={editTimeToBeat}
+                      onChange={(e) => setEditTimeToBeat(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-slate-950 font-medium"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                      {t('games.mainStory')}
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ex: 15"
+                      value={editTimeToBeatHastily}
+                      onChange={(e) => setEditTimeToBeatHastily(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-slate-950 font-medium"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                      {t('games.completionist')}
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ex: 50"
+                      value={editTimeToBeatCompletely}
+                      onChange={(e) => setEditTimeToBeatCompletely(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-slate-950 font-medium"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Summary / Description */}
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1.5">
+                  {t('games.gameSummary')}
+                </label>
+                <textarea
+                  rows={5}
+                  value={editSummary}
+                  onChange={(e) => setEditSummary(e.target.value)}
+                  placeholder="Sinopse / descrição do jogo..."
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent text-sm focus:ring-2 focus:ring-indigo-500 outline-none dark:bg-slate-950 resize-none font-medium leading-relaxed"
+                />
+              </div>
+
+              {/* Modal Footer */}
+              <div className="pt-4 flex items-center justify-end space-x-3 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsEditModalOpen(false)}
+                  className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                >
+                  {t('games.cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="px-6 py-2.5 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-md transition disabled:opacity-50"
+                >
+                  {savingEdit ? '...' : t('games.saveChanges')}
+                </button>
+              </div>
+            </form>
 
           </div>
         </div>

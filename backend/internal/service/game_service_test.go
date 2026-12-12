@@ -28,6 +28,11 @@ func (m *mockGameRepository) SaveGame(g *models.Game) error {
 	return nil
 }
 
+func (m *mockGameRepository) UpdateGame(g *models.Game) error {
+	m.games[g.ID] = g
+	return nil
+}
+
 func (m *mockGameRepository) GetGameByID(id int) (*models.Game, error) {
 	g, ok := m.games[id]
 	if !ok {
@@ -258,5 +263,78 @@ func TestGameService(t *testing.T) {
 	err = s.DeleteGame(777)
 	if err != nil {
 		t.Fatalf("failed to delete game: %v", err)
+	}
+
+	// Security Validation Tests for SubmitReview
+	longTitle := string(make([]byte, 201))
+	err = s.SubmitReview(1, "user", 777, &models.Review{Title: longTitle, Gameplay: 3, Art: 3, Story: 3, Soundtrack: 3, Fun: 3})
+	if err == nil {
+		t.Error("expected error for title exceeding 200 characters")
+	}
+
+	longComment := string(make([]byte, 5001))
+	err = s.SubmitReview(1, "user", 777, &models.Review{Comment: longComment, Gameplay: 3, Art: 3, Story: 3, Soundtrack: 3, Fun: 3})
+	if err == nil {
+		t.Error("expected error for comment exceeding 5000 characters")
+	}
+
+	invalidAvatar := "javascript:alert(1)"
+	err = s.SubmitReview(1, "user", 777, &models.Review{AvatarURL: invalidAvatar, Gameplay: 3, Art: 3, Story: 3, Soundtrack: 3, Fun: 3})
+	if err == nil {
+		t.Error("expected error for invalid avatar URL scheme")
+	}
+
+	// Test existing game with empty TimeToBeat is self-healed on GetGameDetails
+	emptyTTBGame := &models.Game{
+		ID:   888,
+		Name: "Empty TTB Game",
+	}
+	repo.games[888] = emptyTTBGame
+	igdb.games[888] = &models.Game{
+		ID:         888,
+		Name:       "Empty TTB Game",
+		TimeToBeat: "42 hours",
+	}
+
+	details888, err := s.GetGameDetails(888, 10)
+	if err != nil {
+		t.Fatalf("failed to get game details: %v", err)
+	}
+	if details888.Game.TimeToBeat != "42 hours" {
+		t.Errorf("expected TimeToBeat to be updated to '42 hours', got '%s'", details888.Game.TimeToBeat)
+	}
+
+	// Test UpdateGame with all playstyles
+	updatedGame, err := s.UpdateGame(888, &models.UpdateGameDTO{
+		Name:                 "Renamed Game",
+		Summary:              "Updated description",
+		ReleaseDate:          "2024-05-15",
+		TimeToBeatNormal:     "12",
+		TimeToBeatHastily:    "8",
+		TimeToBeatCompletely: "25",
+	})
+	if err != nil {
+		t.Fatalf("failed to update game: %v", err)
+	}
+	if updatedGame.Name != "Renamed Game" || updatedGame.Summary != "Updated description" {
+		t.Errorf("expected updated fields, got %v", updatedGame)
+	}
+	if updatedGame.TimeToBeat != "12 hours" || updatedGame.TimeToBeatNormal != "12 hours" {
+		t.Errorf("expected normalized '12 hours', got '%s'", updatedGame.TimeToBeat)
+	}
+	if updatedGame.TimeToBeatHastily != "8 hours" {
+		t.Errorf("expected normalized '8 hours', got '%s'", updatedGame.TimeToBeatHastily)
+	}
+	if updatedGame.TimeToBeatCompletely != "25 hours" {
+		t.Errorf("expected normalized '25 hours', got '%s'", updatedGame.TimeToBeatCompletely)
+	}
+	if updatedGame.ReleaseDate == nil || updatedGame.ReleaseDate.Format("2006-01-02") != "2024-05-15" {
+		t.Errorf("expected release date 2024-05-15, got %v", updatedGame.ReleaseDate)
+	}
+
+	// Test UpdateGame with empty name
+	_, err = s.UpdateGame(888, &models.UpdateGameDTO{Name: ""})
+	if err == nil {
+		t.Error("expected error for empty name, got nil")
 	}
 }

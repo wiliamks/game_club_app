@@ -42,6 +42,17 @@ type Game struct {
 	TimeToBeatCompletely string     `json:"time_to_beat_completely"`
 }
 
+// UpdateGameDTO defines the editable fields for a game
+type UpdateGameDTO struct {
+	Name                 string `json:"name"`
+	Summary              string `json:"summary"`
+	ReleaseDate          string `json:"release_date"` // YYYY-MM-DD or RFC3339
+	TimeToBeat           string `json:"time_to_beat"`
+	TimeToBeatNormal     string `json:"time_to_beat_normal"`
+	TimeToBeatHastily    string `json:"time_to_beat_hastily"`
+	TimeToBeatCompletely string `json:"time_to_beat_completely"`
+}
+
 // Review represents a user review of a game
 type Review struct {
 	ID         int       `json:"id"`

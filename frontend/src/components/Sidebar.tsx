@@ -107,8 +107,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab }) => 
               <span>
                 {language === 'en-US' && '🇬🇧'}
                 {language === 'pt-BR' && '🇧🇷'}
-                {language === 'es-ES' && '🇪🇸'}
-                {language === 'ja-JP' && '🇯🇵'}
               </span>
             </div>
 
@@ -120,8 +118,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab }) => 
             >
               <option value="en-US">🇬🇧 English</option>
               <option value="pt-BR">🇧🇷 Português</option>
-              <option value="es-ES">🇪🇸 Español</option>
-              <option value="ja-JP">🇯🇵 日本語</option>
             </select>
           </div>
 

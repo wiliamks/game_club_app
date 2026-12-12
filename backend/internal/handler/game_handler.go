@@ -259,3 +259,56 @@ func (h *GameHandler) ToggleReaction(w http.ResponseWriter, r *http.Request) {
 		"message": "reaction toggled successfully",
 	})
 }
+
+// UpdateGame handles updating game details (Admin only)
+func (h *GameHandler) UpdateGame(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPut {
+		RespondError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+
+	idStr := r.PathValue("id")
+	id, err := strconv.Atoi(idStr)
+	if err != nil || id <= 0 {
+		RespondError(w, http.StatusBadRequest, "invalid game id")
+		return
+	}
+
+	var req models.UpdateGameDTO
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		RespondError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	updated, err := h.gameService.UpdateGame(id, &req)
+	if err != nil {
+		RespondError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	RespondJSON(w, http.StatusOK, updated)
+}
+
+// DeleteGame handles deleting a game (Admin only)
+func (h *GameHandler) DeleteGame(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodDelete {
+		RespondError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+
+	idStr := r.PathValue("id")
+	id, err := strconv.Atoi(idStr)
+	if err != nil || id <= 0 {
+		RespondError(w, http.StatusBadRequest, "invalid game id")
+		return
+	}
+
+	if err := h.gameService.DeleteGame(id); err != nil {
+		RespondError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	RespondJSON(w, http.StatusOK, map[string]string{
+		"message": "game deleted successfully",
+	})
+}
